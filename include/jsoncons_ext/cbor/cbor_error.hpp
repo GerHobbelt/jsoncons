@@ -37,7 +37,7 @@ enum class cbor_errc
     invalid_major_type,
     unknown_type,
     illegal_chunked_string,
-    bad_mdarray,
+    invalid_mdarray,
     bad_extents,
     bigfloat_to_bigdec_failed,
     max_dimensions_exceeded,
@@ -48,6 +48,9 @@ enum class cbor_errc
     precison_must_be_positive,
     bigfloat_invalid_rounding_carry,
     bigfloat_decimal_scale_overflow,
+    expected_unsigned_integer,
+    invalid_mdarray_header,
+    float128_not_supported,
 };
 
 class cbor_error_category_impl
@@ -102,7 +105,7 @@ public:
                 return "Invalid major type in input";
             case cbor_errc::illegal_chunked_string:
                 return "An illegal type was found while parsing an indefinite length string";
-            case cbor_errc::bad_mdarray:
+            case cbor_errc::invalid_mdarray:
                 return "Invalid multi-dimensional array.";
             case cbor_errc::bad_extents:
                 return "Product of extents does not match number of elements.";
@@ -120,6 +123,12 @@ public:
                 return "bigfloat decimal rounding produced an invalid carry.";
             case cbor_errc::bigfloat_decimal_scale_overflow:
                 return "bigfloat decimal scale overflow.";
+            case cbor_errc::expected_unsigned_integer:
+                return "Expected an unsigned integer.";
+            case cbor_errc::invalid_mdarray_header:
+                return "Invalid multi-dimensional array header.";
+            case cbor_errc::float128_not_supported:
+                return "float128 typed array is not supported.";              
             default:
                 return "Unknown CBOR parser error";
         }

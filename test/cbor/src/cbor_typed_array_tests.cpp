@@ -937,7 +937,7 @@ TEST_CASE("cbor multi-dim malformed input tests")
         cbor::cbor_bytes_reader reader(data, decoder);
         reader.read(ec);
 
-        CHECK(cbor::cbor_errc::bad_mdarray == ec);
+        CHECK(cbor::cbor_errc::invalid_mdarray == ec);
     }
 
     SECTION("byte string storage with a non typed array tag")
@@ -955,7 +955,7 @@ TEST_CASE("cbor multi-dim malformed input tests")
         cbor::cbor_bytes_reader reader(data, decoder);
         reader.read(ec);
 
-        CHECK(cbor::cbor_errc::bad_mdarray == ec);
+        CHECK(cbor::cbor_errc::invalid_mdarray == ec);
     }
 
     SECTION("cursor stops with an error on malformed extents")
@@ -1225,6 +1225,10 @@ TEST_CASE("cbor multi-dim, row-major, classical indefinite array tests")
         std::error_code ec;
         cbor::cbor_bytes_reader reader(data, decoder);
         reader.read(ec);
+        if (ec)
+        {
+            std::cout << ec.message() << "\n";
+        }
         REQUIRE(!ec);
         REQUIRE(decoder.is_valid());
         CHECK(parse_expected  == decoder.get_result());

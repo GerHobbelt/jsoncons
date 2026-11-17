@@ -1134,8 +1134,7 @@ public:
                         {
                             if (iter->count() != state_stack_.back().length)
                             {
-                                //std::cout << state_stack_.back().index << "!=" << state_stack_.back().length << "\n";
-                                ec = cbor_errc::bad_mdarray;
+                                ec = cbor_errc::invalid_mdarray;
                                 return;
                             }
                             end_classical_array_storage(ec);
@@ -1196,7 +1195,7 @@ public:
                             }
                             else
                             {
-                                ec = cbor_errc::bad_mdarray;
+                                ec = cbor_errc::invalid_mdarray;
                                 return;
                             }
                             end_classical_array_storage(ec);
@@ -1338,6 +1337,7 @@ public:
             iter->next(visitor, *this, ec);
             if (JSONCONS_UNLIKELY(ec))
             {
+                more_ = false;
                 return;
             }
             more_ = !cursor_mode_;
@@ -3488,6 +3488,13 @@ private:
                     more_ = !cursor_mode_;
                     break;
                 }
+                case 0x53:
+                case 0x57:
+                {
+                    ec = cbor_errc::float128_not_supported;
+                    more_ = !cursor_mode_;
+                    return;
+                }
                 default:
                 {
                     auto bytes = read.view(ec);
@@ -3517,16 +3524,24 @@ private:
 
     void read_mdarray_header(generic_visitor& visitor, std::error_code& ec)
     {
-        uint8_t b;
-        if (source_.read(&b, 1) == 0)
+        uint8_t initial_byte;
+        if (source_.read(&initial_byte, 1) == 0)
         {
             ec = cbor_errc::unexpected_eof;
             more_ = false;
             return;
         }
-        jsoncons::cbor::detail::cbor_major_type major_type = get_major_type(b);
+
+        jsoncons::cbor::detail::cbor_major_type major_type = get_major_type(initial_byte);
         JSONCONS_ASSERT(major_type == jsoncons::cbor::detail::cbor_major_type::array);
-        uint8_t info = get_additional_information(b);
+        uint8_t info = get_additional_information(initial_byte);
+        if (info != jsoncons::cbor::detail::additional_info::indefinite_length && info != 2)
+        {
+            ec = cbor_errc::invalid_mdarray_header;
+            more_ = false;
+            return;
+        }
+
         if (JSONCONS_UNLIKELY(info >= 0x1C && info <= 0x1E))
         {
             ec = cbor_errc::reserved_additional_info;
@@ -3605,13 +3620,13 @@ private:
             if (typed_array_stack_.size() == typed_array_count)
             {
                 // Byte string storage must be a typed array
-                ec = cbor_errc::bad_mdarray;
+                ec = cbor_errc::invalid_mdarray;
                 return;
             }
         }
         else
         {
-            ec = cbor_errc::bad_mdarray;
+            ec = cbor_errc::invalid_mdarray;
             return;
         }
         // cursor case
@@ -3645,33 +3660,39 @@ private:
         source_.ignore(1);
         if (info == jsoncons::cbor::detail::additional_info::indefinite_length)
         {
-             bool done = false;
-             while (!done)
-             {
-                 auto c = source_.peek();
-                 if (JSONCONS_UNLIKELY(c.eof))
-                 {
-                     ec = cbor_errc::unexpected_eof;
-                     more_ = false;
-                     return;
-                 }
-                 if (c.value == 0xff)
-                 {
-                     source_.ignore(1);
-                     done = true;
-                 }
-                 else
-                 {
-                     source_.ignore(1);
-                     std::size_t extent = read_size(get_additional_information(c.value), ec);
-                     if (JSONCONS_UNLIKELY(ec))
-                     {
-                         more_ = false;
-                         return;
-                     }
-                     extents_.push_back(extent);
-                 }
-             }
+            bool done = false;
+            while (!done)
+            {
+                auto initial_byte = source_.peek();
+                if (JSONCONS_UNLIKELY(initial_byte.eof))
+                {
+                    ec = cbor_errc::unexpected_eof;
+                    more_ = false;
+                    return;
+                }
+                if (initial_byte.value == 0xff)
+                {
+                    source_.ignore(1);
+                    done = true;
+                }
+                else
+                {
+                    if (JSONCONS_UNLIKELY(get_major_type(initial_byte.value) != jsoncons::cbor::detail::cbor_major_type::unsigned_integer))
+                    {
+                        ec = cbor_errc::expected_unsigned_integer;
+                        more_ = false;
+                        return;
+                    }
+                    source_.ignore(1);
+                    std::size_t extent = read_size(get_additional_information(initial_byte.value), ec);
+                    if (JSONCONS_UNLIKELY(ec))
+                    {
+                        more_ = false;
+                        return;
+                    }
+                    extents_.push_back(extent);
+                }
+            }
         }
         else 
         {
@@ -3681,6 +3702,7 @@ private:
                 more_ = false;
                 return;
             }
+
             for (std::size_t i = 0; more_ && i < size; ++i)
             {
                 uint8_t initial_byte;
@@ -3692,18 +3714,18 @@ private:
                 }
                 if (JSONCONS_UNLIKELY(get_major_type(initial_byte) != jsoncons::cbor::detail::cbor_major_type::unsigned_integer))
                 {
-                    ec = cbor_errc::unknown_type;
+                    ec = cbor_errc::expected_unsigned_integer;
                     more_ = false;
                     return;
                 }
-                info = get_additional_information(initial_byte);
-                if (JSONCONS_UNLIKELY(info >= 0x1C && info <= 0x1E))
+                uint8_t item_info = get_additional_information(initial_byte);
+                if (JSONCONS_UNLIKELY(item_info >= 0x1C && item_info <= 0x1E))
                 {
                     ec = cbor_errc::reserved_additional_info;
                     more_ = false;
                     return;
                 }
-                std::size_t extent = read_size(info, ec);
+                std::size_t extent = read_size(item_info, ec);
                 if (JSONCONS_UNLIKELY(ec))
                 {
                     more_ = false;
