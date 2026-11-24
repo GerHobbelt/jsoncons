@@ -18,6 +18,10 @@
 #include <jsoncons/nonstd/compiler_support.hpp>
 #include <jsoncons/nonstd/a5hash.hpp>
 
+#if defined(__cpp_char8_t)
+    #define JSONCONS_HAS_CHAR8 1
+#endif 
+
 #if defined(JSONCONS_HAS_NATIVE_INT128)
 namespace jsoncons {
 using int128 = jsoncons::native_int128;
@@ -105,6 +109,9 @@ using wstring_view = jsoncons::nonstd::wstring_view;
 namespace jsoncons {
 using std::basic_string_view;
 using std::string_view;
+#if defined(__cpp_char8_t)
+using std::u8string_view;
+#endif
 using std::wstring_view;
 }
 #endif

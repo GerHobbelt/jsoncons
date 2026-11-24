@@ -61,19 +61,26 @@ it ends where its parent does.</td>
   </tr>
   <tr>
     <td>access_result&lt;jsoncons::string_view> get_string() const noexcept</td>
-    <td>Returns an <a href="access_result.md">access_result&lt;jsoncons::string_view&gt;</a>.</td> 
+    <td>Returns an <a href="access_result.md">access_result&lt;jsoncons::string_view&gt;</a>
+    guaranteed to contain valid UTF-8.</td> 
+  </tr>
+  <tr>
+    <td>access_result&lt;jsoncons::u8string_view> get_u8string() const noexcept</td>
+    <td>Returns an <a href="access_result.md">access_result&lt;jsoncons::string_view&gt;</a> 
+    guaranteed to contain valid UTF-8. This function template participates in overload resolution 
+    only if **__cpp_char8_t** is defined.</td> 
   </tr>
   <tr>
     <td>access_result&lt;jsoncons::span&lt;const uint8_t&gt;> get_byte_string() const noexcept</td>
     <td>Returns an <a href="access_result.md">access_result&lt;jsoncons::span&lt;const uint8_t&gt;&gt;</a>.</td> 
   </tr>
   <tr>
-    <td>access_result&lt;void> get_string(std::string& buffer) const</td>
-    <td>Copying get_string overload, assembles
+    <td>template <typename CharBuffer><br/> access_result&lt;void> get_string(CharBuffer& buffer) const</td>
+    <td>Copying get_string overload guaranteed to produce valid UTF-8, assembles
 indefinite-length strings into the provided buffer.</td> 
   </tr>
   <tr>
-    <td>access_result&lt;void> get_byte_string(std::vector<uint8_t&gt;& buffer) const</td>
+    <td>template <typename ByteBuffer><br/>access_result&lt;void> get_byte_string(ByteBuffer& buffer) const</td>
     <td>Copying get_byte_string overload, assembles
 indefinite-length strings into the provided buffer.</td> 
   </tr>
@@ -89,63 +96,3 @@ bool validate_text(const item&) noexcept;
 indefinite-length text string is checked independently, as RFC 8949 section
 3.2.3 requires.
 
-### Example
-
-```cpp
-#include <jsoncons_ext/cbor/cbor_ondemand.hpp>
-#include <iostream>
-#include <vector>
-
-namespace ondemand = jsoncons::cbor::ondemand;
-
-int main()
-{
-    // {"id": 42, "scores": [1, 2]}
-    const std::vector<uint8_t&gt; data = {
-        0xa2,
-        0x62, 'i', 'd', 0x18, 0x2a,
-        0x66, 's', 'c', 'o', 'r', 'e', 's', 0x82, 0x01, 0x02
-    };
-
-    auto parsed = ondemand::parse_item(jsoncons::span<const uint8_t&gt;(data));
-    if (!parsed)
-    {
-        std::cout << "error " << static_cast<int>(parsed.error().code)
-            << " at offset " << parsed.error().offset << "\n";
-        return 1;
-    }
-
-    bool is_key = true;
-    std::string_view key;
-    for (const ondemand::item child : parsed.value().children())
-    {
-        if (is_key)
-        {
-            key = child.get_string().value();
-        }
-        else if (child.type() == ondemand::item_type::array)
-        {
-            std::cout << key << ":";
-            for (const ondemand::item element : child.children())
-            {
-                uint64_t value = element.get_uint64().value();
-                std::cout << " " << value;
-            }
-            std::cout << "\n";
-        }
-        else
-        {
-            uint64_t value = child.get_uint64().value();
-            std::cout << key << ": " << value << "\n";
-        }
-        is_key = !is_key;
-    }
-}
-```
-
-Output:
-
-```
-id: 42
-scores: 1 2
-```

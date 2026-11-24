@@ -18,6 +18,34 @@ zero-copy and cannot fail.
   </tr>
 </table>
 
+### Functions
+
+```cpp
+struct read_result
+{
+    item first;
+    span<const uint8_t> remainder;
+};
+
+expected<read_result, read_error> read(
+    span<const uint8_t> input,                             (1)
+    int max_nesting_depth = default_max_nesting_depth);
+
+expected<item, read_error> read_item(
+    span<const uint8_t> input,                             (2)
+    int max_nesting_depth = default_max_nesting_depth);
+```
+
+(1) Returns a `read_result` or a [read_error](read_error.md).
+
+(2) Returns an [item](item.md) or a [read_error](read_error.md).
+
+`read` checks the first item in `input` and returns it with the bytes that
+follow, so a CBOR sequence can be read by scanning the remainder repeatedly.
+`read_item` requires `input` to hold exactly one item; trailing bytes produce
+`cbor_errc::trailing_data`. Errors report the position at which scanning
+stopped. Scanning allocates only when nesting exceeds 32 open containers.
+
 Structural validation covers CBOR framing, lengths, container balance and the
 configured nesting limit. It does not validate UTF-8 (see `validate_text`),
 deterministic encoding, tag semantics, duplicate map keys or application
@@ -27,37 +55,67 @@ schemas. Tags are exposed, never interpreted.
 
 An `item` borrows the scanned bytes. Destroying, mutating or reallocating
 those bytes invalidates the item, its children, and any spans or string views
-obtained from it. `scan` and `parse_item` reject temporary owning containers
+obtained from it. `read` and `read_item` reject temporary owning containers
 at compile time, but an explicitly constructed span remains the caller's
 lifetime responsibility.
 
-#### Scanning
+### Example
 
 ```cpp
-struct scan_error
+#include <jsoncons_ext/cbor/cbor_ondemand.hpp>
+#include <iostream>
+#include <vector>
+
+namespace cbor = jsoncons::cbor;
+
+int main()
 {
-    cbor_errc code;
-    std::size_t offset;
-};
+    // {"id": 42, "scores": [1, 2]}
+    const std::vector<uint8_t> data = {
+        0xa2,
+        0x62, 'i', 'd', 0x18, 0x2a,
+        0x66, 's', 'c', 'o', 'r', 'e', 's', 0x82, 0x01, 0x02
+    };
 
-struct scan_result
-{
-    item first;
-    span<const uint8_t> remainder;
-};
+    auto parsed = cbor::ondemand::read_item(jsoncons::span<const uint8_t>(data));
+    if (!parsed)
+    {
+        std::cout << "error " << parsed.error().message() << "\n";
+        return 1;
+    }
 
-expected<scan_result, scan_error> scan(
-    span<const uint8_t> input,
-    int max_nesting_depth = default_max_nesting_depth);
-
-expected<item, scan_error> parse_item(
-    span<const uint8_t> input,
-    int max_nesting_depth = default_max_nesting_depth);
+    bool is_key = true;
+    std::string_view key;
+    for (const cbor::ondemand::item child : parsed.value().children())
+    {
+        if (is_key)
+        {
+            key = child.get_string().value();
+        }
+        else if (child.type() == cbor::ondemand::item_type::array)
+        {
+            std::cout << key << ":";
+            for (const cbor::ondemand::item element : child.children())
+            {
+                uint64_t value = element.get_uint64().value();
+                std::cout << " " << value;
+            }
+            std::cout << "\n";
+        }
+        else
+        {
+            uint64_t value = child.get_uint64().value();
+            std::cout << key << ": " << value << "\n";
+        }
+        is_key = !is_key;
+    }
+    return 0;
+}
 ```
 
-`scan` checks the first item in `input` and returns it with the bytes that
-follow, so a CBOR sequence can be read by scanning the remainder repeatedly.
-`parse_item` requires `input` to hold exactly one item; trailing bytes produce
-`cbor_errc::trailing_data`. Errors report the offset at which scanning
-stopped. Scanning allocates only when nesting exceeds 32 open containers.
+Output:
 
+```
+id: 42
+scores: 1 2
+```
