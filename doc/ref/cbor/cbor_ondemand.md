@@ -63,14 +63,15 @@ stopped. Scanning allocates only when nesting exceeds 32 open containers.
 enum class cbor_type
 {
     unsigned_integer, negative_integer, byte_string, text_string,
-    array, map, simple
+    array, map, simple, boolean, null, undefined, float16, float32, float64
 };
 
 class item
 {
 public:
     span<const uint8_t> encoded_bytes() const noexcept;
-    cbor_type kind() const noexcept;
+    cbor_major_type major_type() const noexcept;
+    cbor_type type() const noexcept;
     uint64_t argument() const noexcept;
     bool indefinite() const noexcept;
 
@@ -82,9 +83,9 @@ public:
     access_result<bool> get_bool() const noexcept;
     access_result<double> get_double() const noexcept;
     access_result<jsoncons::string_view> get_string() const noexcept;
-    access_result<span<const uint8_t>> get_byte_string() const noexcep;t
-    access_result<jsoncons::string_view> get_string(std::string& buffer) const;
-    access_result<span<const uint8_t>> get_byte_string(std::vector<uint8_t>& buffer) const;
+    access_result<span<const uint8_t>> get_byte_string() const noexcept;
+    expected<void,access_error><jsoncons::string_view> get_string(std::string& buffer) const;
+    expected<void,access_error> get_byte_string(std::vector<uint8_t>& buffer) const;
 };
 ```
 
