@@ -84,17 +84,15 @@ indefinite-length strings into the provided buffer.</td>
     <td>Copying get_byte_string overload, assembles
 indefinite-length strings into the provided buffer.</td> 
   </tr>
+  <tr>
+    <td><code>template &lt;typename StringViewLike&gt;<br/>access_result&lt;cbor_view> at(StringViewLike key) const</code></td>
+    <td>Returns item if found, otherwise error.</td> 
+  </tr>
+  <tr>
+    <td>access_result&lt;cbor_view> at(const char* key) const</code></td>
+    <td>Returns item if found, otherwise error.</td> 
+  </tr>
 </table>
-
-#### Non-member functions
-
-```cpp
-bool validate_text(const cbor_item&) noexcept;
-```
-
-`validate_text` checks that a text item is well-formed UTF-8. Each chunk of an
-indefinite-length text string is checked independently, as RFC 8949 section
-3.2.3 requires.
 
 ### Examples
 
@@ -117,23 +115,25 @@ int main()
         0xFF                    // Break
     };
 
-    auto r = cbor::ondemand::read_item(data);
-    auto r1 = (*r).get_byte_string();
-    if (r1)
+    auto item = cbor::ondemand::read_item(data);
+    if (!item)
+    {
+        return 1;
+    }
+    if (auto bstr = (*item).get_byte_string(); bstr)
     {
         std::cout << "(1) ";
-        jsoncons::print_bytes(*r1, std::cout);
+        jsoncons::print_bytes(*bstr, std::cout);
         std::cout << "\n";
     }
     else
     {
-        std::cout << "(1) " << r1.error().message() << "\n";
+        std::cout << "(1) " << bstr.error().message() << "\n";
     }
     std::cout << "\n";
 
     std::vector<uint8_t> buf;
-    auto r2 = (*r).get_byte_string(buf);
-    if (r2)
+    if (auto bstr = (*item).get_byte_string(buf); bstr)
     {
         std::cout << "(2) ";
         jsoncons::print_bytes(buf, std::cout);
@@ -141,7 +141,7 @@ int main()
     }
     else
     {
-        std::cout << "(2) " << r2.error().message() << "\n";
+        std::cout << "(2) " << bstr.error().message() << "\n";
     }
     return 0;
 }
@@ -169,10 +169,13 @@ int main()
         0x61, 0xFF, 0x62  // 'a', invalid UTF-8 byte, 'b'
     };
 
-    auto r = cbor::ondemand::read_item(data);
+    auto item = cbor::ondemand::read_item(data);
+    if (!item)
+    {
+        return 1;
+    }
     std::string buf;
-    auto str = (*r).get_string(buf);
-    if (str)
+    if (auto str = (*item).get_string(buf); str)
     {
         std::cout << buf << "\n";
     }
@@ -206,10 +209,13 @@ int main()
         0xFF              // Break
     };
 
-    auto r = cbor::ondemand::read_item(data);
+    auto item = cbor::ondemand::read_item(data);
+    if (!item)
+    {
+        return 1;
+    }
     std::string buf;
-    auto str = (*r).get_string(buf);
-    if (str)
+    if (auto str = (*item).get_string(buf); str)
     {
         std::cout << buf << "\n";
     }
@@ -224,4 +230,54 @@ Output:
 
 ```
 Invalid UTF-8 at position 0
+```
+
+#### Access mapped value by key
+
+```cpp
+    const std::vector<uint8_t> data = {
+0xA3,                         // Map with 3 key-value pairs
+0x63, 0x66, 0x6F, 0x6F,       // Key: "foo"
+0x01,                         // Value: 1
+0x63, 0x62, 0x61, 0x72,       // Key: "bar"
+0x02,                         // Value: 2
+0x63, 0x62, 0x61, 0x7A,       // Key: "baz"
+0x03                          // Value: 3
+    };
+
+    auto item = cbor::ondemand::read_item(data);   
+    if (!item)
+    {
+        return 1;
+    }
+    if (auto bar = (*item).at("bar"); bar)
+    {
+        if (auto val = (*bar).get_uint64(); val)
+        {
+            std::cout << "(1) " << *val << "\n";
+        }
+    }
+    else
+    {
+        std::cout << "(1) " << bar.error().message() << "\n";
+    }
+    if (auto qux = (*item).at("qux"); qux)
+    {
+        if (auto val = (*qux).get_uint64(); val)
+        {
+            std::cout << "(2) " << *val << "\n";
+        }
+    }
+    else
+    {
+        std::cout << "(2) " << qux.error().message() << "\n";
+    }
+    return 0;
+}
+```
+Output:
+
+```
+(1) 2
+(2) Key not found at position 0
 ```
