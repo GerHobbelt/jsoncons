@@ -34,7 +34,6 @@ namespace {
 
 } // namespace
 
-#if 0
 TEST_CASE("cbor ondemand read and read_item")
 {
     SECTION("read returns the first item and the tail")
@@ -762,7 +761,7 @@ TEST_CASE("cbor ondemand item children")
         CHECK(last.encoded_bytes().size() == 1);
     }
 }
-#endif
+
 TEST_CASE("cbor ondemand at tests")
 {
     SECTION("test 1")
