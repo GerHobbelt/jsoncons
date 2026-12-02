@@ -2,7 +2,7 @@
 // Distributed under the Boost license, Version 1.0.
 // (See accompanying file LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
 
-// See https://github.com/danielaparker/jsoncons for latest version
+// See https://github.com/danielaparker/jsoncons for latest versionskip_string_chunks
 
 #ifndef JSONCONS_EXT_CBOR_CBOR_ONDEMAND_HPP
 #define JSONCONS_EXT_CBOR_CBOR_ONDEMAND_HPP
@@ -662,12 +662,11 @@ namespace ondemand_detail {
         return result_type{jsoncons::in_place, content, static_cast<std::size_t>(head.value)};
     }
 
-    JSONCONS_FORCE_INLINE bool read_head(const uint8_t*& p, const uint8_t* end, item_head& head, cbor_errc& ec)
+    JSONCONS_FORCE_INLINE cbor_errc read_head(const uint8_t*& p, const uint8_t* end, item_head& head)
     {
         if (p == end)
         {
-            ec = cbor_errc::unexpected_eof;
-            return false;
+            return cbor_errc::unexpected_eof;
         }
 
         const uint8_t initial = *p++;
@@ -685,16 +684,15 @@ namespace ondemand_detail {
                 case cbor::cbor_major_type::map:
                     break;
                 default:
-                    ec = cbor_errc::unknown_type;
-                    return false;
+                    return cbor_errc::unknown_type;
             }
         }
         else 
         {
-            ec = read_unsigned_integer(head.additional_info, p, end, head.value);
+            cbor_errc ec = read_unsigned_integer(head.additional_info, p, end, head.value);
             if (ec != cbor_errc{})
             {
-                return false;
+                return ec;
             }
 
             // RFC 8949 3.3: a two-byte encoding of a simple value below 32
@@ -702,21 +700,19 @@ namespace ondemand_detail {
             if (head.major_type == cbor::cbor_major_type::simple &&
                 head.additional_info == 24 && head.value < 32)
             {
-                ec = cbor_errc::unknown_type;
-                return false;
+                return cbor_errc::unknown_type;
             }
         }
 
-        return true;
+        return cbor_errc{};
     }
 
     // Head of the item's content, past any leading semantic tags.
-    JSONCONS_FORCE_INLINE bool read_value_head(const uint8_t*& p, const uint8_t* end, item_head& head, cbor_errc& ec)
+    JSONCONS_FORCE_INLINE cbor_errc read_value_head(const uint8_t*& p, const uint8_t* end, item_head& head)
     {
         if (p >= end)
         {
-            ec = cbor_errc::unexpected_eof;
-            return false;
+            return cbor_errc::unexpected_eof;
         }
         while (get_major_type(*p) == cbor_major_type::semantic_tag)
         {
@@ -727,76 +723,73 @@ namespace ondemand_detail {
             }
             p += size;
         }
-        if (!read_head(p, end, head, ec))
+        cbor_errc ec = read_head(p, end, head);
+        if (ec != cbor_errc{})
         {
-            return false;
+            return ec;
         }
 
-        return true;
+        return cbor_errc{};
     }
 
-    inline bool skip_string_chunks(const uint8_t*& p, const uint8_t* end,
-                                  cbor::cbor_major_type expected_major, cbor_errc& ec)
+    inline cbor_errc skip_string_chunks(const uint8_t*& p, const uint8_t* end,
+        cbor::cbor_major_type expected_major)
     {
         for (;;)
         {
             if (p >= end)
             {
-                ec = cbor_errc::unexpected_eof;
-                return false;
+                return cbor_errc::unexpected_eof;
             }
             if (*p == 0xff)
             {
                 ++p;
-                return true;
+                return cbor_errc{};
             }
 
             item_head chunk;
-            if (!read_head(p, end, chunk, ec))
+            cbor_errc ec = read_head(p, end, chunk);
+            if (ec != cbor_errc{})
             {
-                return false;
+                return ec;
             }
             if (chunk.major_type != expected_major || chunk.indefinite())
             {
-                ec = cbor_errc::illegal_chunked_string;
-                return false;
+                return cbor_errc::illegal_chunked_string;
             }
             if (static_cast<uint64_t>(end - p) < chunk.value)
             {
-                ec = cbor_errc::unexpected_eof;
-                return false;
+                return cbor_errc::unexpected_eof;
             }
             p += static_cast<std::size_t>(chunk.value);
         }
     }
 
     // Skips the payload of any non-container head in place.
-    JSONCONS_FORCE_INLINE bool skip_scalar_or_string(const item_head& head, const uint8_t*& p, const uint8_t* end, cbor_errc& ec)
+    JSONCONS_FORCE_INLINE cbor_errc skip_scalar_or_string(const item_head& head, const uint8_t*& p, const uint8_t* end)
     {
         switch (head.major_type)
         {
             case cbor::cbor_major_type::unsigned_integer:
             case cbor::cbor_major_type::negative_integer:
             case cbor::cbor_major_type::simple:
-                return true;
+                return cbor_errc{};
 
             case cbor::cbor_major_type::byte_string:
             case cbor::cbor_major_type::text_string:
                 if (head.indefinite())
                 {
-                    return skip_string_chunks(p, end, head.major_type, ec);
+                    return skip_string_chunks(p, end, head.major_type);
                 }
                 if (static_cast<uint64_t>(end - p) < head.value)
                 {
-                    ec = cbor_errc::unexpected_eof;
-                    return false;
+                    return cbor_errc::unexpected_eof;
                 }
                 p += static_cast<std::size_t>(head.value);
-                return true;
+                return cbor_errc{};
 
             default:
-                ec = cbor_errc::unknown_type;
-                return false;
+                return cbor_errc::unknown_type;
         }
     }
 
@@ -871,8 +864,8 @@ namespace ondemand_detail {
     // depth is bounded by max_nesting_depth rather than the call stack. The
     // innermost level's count is `current`; enclosing levels are pushed on
     // `open`, above a root level of zero.
-    inline bool skip_container(const uint8_t*& p, const uint8_t* end, item_head head,
-        int max_nesting_depth, cbor_errc& ec)
+    inline cbor_errc skip_container(const uint8_t*& p, const uint8_t* end, item_head head,
+        int max_nesting_depth)
     {
         const std::size_t depth_limit = max_nesting_depth > 0 ? static_cast<std::size_t>(max_nesting_depth) : 0;
 
@@ -884,8 +877,7 @@ namespace ondemand_detail {
             // Open the container in `head`.
             if (JSONCONS_UNLIKELY(open.size() >= depth_limit))
             {
-                ec = cbor_errc::max_nesting_depth_exceeded;
-                return false;
+                return cbor_errc::max_nesting_depth_exceeded;
             }
             const uint64_t remaining = remaining_items(head, static_cast<std::size_t>(end - p));
             if (remaining != 0)
@@ -906,7 +898,7 @@ namespace ondemand_detail {
                 {
                     if (open.empty())
                     {
-                        return true;
+                        return cbor_errc{};
                     }
                     current = open.pop();
                     continue;
@@ -919,8 +911,7 @@ namespace ondemand_detail {
                 {
                     if (p >= end)
                     {
-                        ec = cbor_errc::unexpected_eof;
-                        return false;
+                        return cbor_errc::unexpected_eof;
                     }
                     if (*p == 0xff)
                     {
@@ -934,18 +925,20 @@ namespace ondemand_detail {
                     }
                 }
 
-                if (!read_value_head(p, end, head, ec))
+                cbor_errc ec = read_value_head(p, end, head);
+                if (ec != cbor_errc{})
                 {
-                    return false;
+                    return ec;
                 }
                 if (head.major_type == cbor::cbor_major_type::array ||
                     head.major_type == cbor::cbor_major_type::map)
                 {
                     break;
                 }
-                if (!skip_scalar_or_string(head, p, end, ec))
+                ec = skip_scalar_or_string(head, p, end);
+                if (ec != cbor_errc{})
                 {
-                    return false;
+                    return ec;
                 }
             }
         }
@@ -968,27 +961,26 @@ namespace ondemand_detail {
                 if (head.indefinite())
                 {
                     p = content;
-                    const bool ok = skip_container(p, end, first, (std::numeric_limits<int>::max)(), ec);
-                    assert(ok);
-                    (void)ok;
+                    ec = skip_container(p, end, first, (std::numeric_limits<int>::max)());
+                    assert(ec == cbor_errc{});
+                    (void)ec;
                     return p;
                 }
                 left += head.major_type == cbor::cbor_major_type::map ? 2 * head.value : head.value;
             }
             else
             {
-                const bool ok = skip_scalar_or_string(head, p, end, ec);
-                assert(ok);
-                (void)ok;
+                ec = skip_scalar_or_string(head, p, end);
+                assert(ec == cbor_errc{});
             }
             if (left == 0)
             {
                 return p;
             }
             --left;
-            const bool ok = read_value_head(p, end, head, ec);
-            assert(ok);
-            (void)ok;
+            ec = read_value_head(p, end, head);
+            assert(ec == cbor_errc{});
+            (void)ec;
         }
     }
 
@@ -1053,7 +1045,7 @@ public:
     }
 
     class child_iterator;
-    class child_range;
+    class child_view;
 
     // The item's leading tag numbers, outermost first.
     tag_view tags() const noexcept;
@@ -1062,7 +1054,7 @@ public:
     // The data items this item is made of: an array's elements, a map's
     // keys and values alternating, or the definite-length chunks of an
     // indefinite-length string (RFC 8949 3.2.3). Empty for anything else.
-    child_range children() const noexcept;
+    child_view children() const noexcept;
 
     // The typed accessors return false, leaving `value` unchanged, if the
     // item is not of that kind or range.
@@ -1231,7 +1223,7 @@ public:
     }
 
 private:
-    friend class child_range;
+    friend class child_view;
 
     child_iterator(const uint8_t* first, const uint8_t* end, uint64_t remaining)
         : pos_(nullptr), next_(first), end_(end), remaining_(remaining), content_(nullptr)
@@ -1261,16 +1253,15 @@ private:
         }
 
         const uint8_t* p = pos_;
-        cbor_errc ec{};
-        const bool ok = ondemand_detail::read_value_head(p, end_, head_, ec);
-        assert(ok);
-        (void)ok;
+        cbor_errc ec = ondemand_detail::read_value_head(p, end_, head_);
+        assert(ec == cbor_errc{});
+        (void)ec;
         content_ = p;
         next_ = remaining_ == 0 ? end_ : ondemand_detail::skip_checked(p, end_, head_);
     }
 };
 
-class cbor_item::child_range
+class cbor_item::child_view
 {
     const uint8_t* first_{nullptr};
     const uint8_t* end_{nullptr};
@@ -1298,13 +1289,13 @@ public:
 
 private:
     friend class cbor_item;
-    child_range(const uint8_t* first, const uint8_t* end, uint64_t remaining) noexcept
+    child_view(const uint8_t* first, const uint8_t* end, uint64_t remaining) noexcept
         : first_(first), end_(end), remaining_(remaining)
     {
     }
 };
 
-inline cbor_item::child_range cbor_item::children() const noexcept
+inline cbor_item::child_view cbor_item::children() const noexcept
 {
     const uint8_t* const end = bytes_.data() + bytes_.size();
     switch (head_.major_type)
@@ -1314,20 +1305,20 @@ inline cbor_item::child_range cbor_item::children() const noexcept
             if (!head_.indefinite())
             {
                 const bool is_map = head_.major_type == cbor::cbor_major_type::map;
-                return child_range(content_, end, is_map ? 2 * head_.value : head_.value);
+                return child_view(content_, end, is_map ? 2 * head_.value : head_.value);
             }
-            return child_range(content_, end, ondemand_detail::indefinite_array_marker);
+            return child_view(content_, end, ondemand_detail::indefinite_array_marker);
         case cbor::cbor_major_type::byte_string:
         case cbor::cbor_major_type::text_string:
             if (head_.indefinite())
             {
-                return child_range(content_, end, ondemand_detail::indefinite_array_marker);
+                return child_view(content_, end, ondemand_detail::indefinite_array_marker);
             }
             break;
         default:
             break;
     }
-    return child_range(nullptr, nullptr, 0);
+    return child_view(nullptr, nullptr, 0);
 }
 
 inline std::size_t cbor_item::content_size() const noexcept
@@ -1382,21 +1373,22 @@ inline expected<cbor_sequence, read_error> read_sequence(span<const uint8_t> inp
     cbor_errc ec{};
 
     ondemand_detail::item_head head;
-    bool ok = ondemand_detail::read_value_head(p, end, head, ec);
+    ec = ondemand_detail::read_value_head(p, end, head);
     const uint8_t* content = p;
-    if (ok)
+
+    if (ec == cbor_errc{})
     {
         if (head.major_type == cbor::cbor_major_type::array ||
             head.major_type == cbor::cbor_major_type::map)
         {
-            ok = ondemand_detail::skip_container(p, end, head, max_nesting_depth, ec);
+            ec = ondemand_detail::skip_container(p, end, head, max_nesting_depth);
         }
         else
         {
-            ok = ondemand_detail::skip_scalar_or_string(head, p, end, ec);
+            ec = ondemand_detail::skip_scalar_or_string(head, p, end);
         }
     }
-    if (!ok)
+    if (ec != cbor_errc{})
     {
         return expected<cbor_sequence, read_error>(unexpect,
             ec, static_cast<std::size_t>(p - input.data()));
@@ -1412,17 +1404,17 @@ inline expected<cbor_sequence, read_error> read_sequence(span<const uint8_t> inp
 inline expected<cbor_item, read_error> read_item(span<const uint8_t> input,
     int max_nesting_depth = default_max_nesting_depth)
 {
-    auto scanned = read_sequence(input, max_nesting_depth);
-    if (!scanned)
+    auto seq = read_sequence(input, max_nesting_depth);
+    if (!seq)
     {
-        return expected<cbor_item, read_error>(unexpect, scanned.error());
+        return expected<cbor_item, read_error>(unexpect, seq.error());
     }
-    if (!scanned.value().tail.empty())
+    if (!seq.value().tail.empty())
     {
         return expected<cbor_item, read_error>(unexpect,
-            cbor_errc::trailing_data, scanned.value().head.encoded_bytes().size());
+            cbor_errc::trailing_data, seq.value().head.encoded_bytes().size());
     }
-    return scanned.value().head;
+    return seq.value().head;
 }
 
 // Reject temporary owning containers, whose items would dangle.

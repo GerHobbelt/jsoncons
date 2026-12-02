@@ -45,7 +45,7 @@ or a simple value's number (the bit pattern of a float).</td>
     <td>Returns the the leading tag numbers, innermost first.</td> 
   </tr>
   <tr>
-    <td><code>child_range children() const noexcept</code></td>
+    <td><code>child_view children() const noexcept</code></td>
     <td>Returns the data items an item is made of, as checked items: an
 array's elements, a map's keys and values alternating, or the definite-length
 chunks of an indefinite-length string (RFC 8949 section 3.2.3). It is empty
@@ -108,11 +108,11 @@ indefinite-length strings into the provided buffer.</td>
   </tr>
   <tr>
     <td><a href=get_bignum.md">get_bignum</a></td>
-    <td>Access bignum.</td> 
+    <td>Access a CBOR bignum.</td> 
   </tr>
   <tr>
-    <td><code>access_result<std::pair<int64_t,cbor_item>> get_bigdecimal() const noexcept</code></td>
-    <td>Returns a bigdecimal if found.</td> 
+    <td><a href=get_bigdecimal.md">get_bigdecimal</a></td>
+    <td>Acceses a CBOR big decimal value.</td> 
   </tr>
   <tr>
     <td><code>access_result<std::pair<int64_t,cbor_item>> get_bigfloat() const noexcept</code></td>
