@@ -6,6 +6,12 @@
 
 An `cbor_item` is one complete, structurally valid encoding. 
 
+#### Member alias templates
+
+Type                          |Definition
+------------------------------|------------------------------
+jsoncons::access_result<T>    |jsoncons::expected<T,jsoncons::cbor::access_error>
+
 #### Accessors
 
 <table border="0">
@@ -101,8 +107,8 @@ indefinite-length strings into the provided buffer.</td>
     <td>Returns mapped item from map or indexed item from array if found, otherwise error.</td> 
   </tr>
   <tr>
-    <td><code>    access_result<std::pair<bool,jsoncons::span<const uint8_t>>> get_bignum() const noexcept;</code></td>
-    <td>Returns a bignum if found.</td> 
+    <td><a href=get_bignum.md">get_bignum</a></td>
+    <td>Access bignum.</td> 
   </tr>
   <tr>
     <td><code>access_result<std::pair<int64_t,cbor_item>> get_bigdecimal() const noexcept</code></td>
