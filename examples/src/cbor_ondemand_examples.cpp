@@ -4,6 +4,7 @@
 #include <jsoncons_ext/cbor/cbor_ondemand.hpp>
 #include <jsoncons/utility/byte_string.hpp>
 #include <jsoncons/utility/bigint.hpp>
+#include <jsoncons/utility/bigdec.hpp>
 #include <iostream>
 #include <vector>
 #include <string>
@@ -246,14 +247,64 @@ int access_bignum()
         return 1;
     }
 
-    bool is_negative = (*result).first;
-    jsoncons::span<const uint8_t> magnitude = (*result).second;
-
     // Convert into your preferred big integer type
-    jsoncons::bigint big(false, magnitude);
-    if (is_negative)
+    jsoncons::bigint big(false, (*result).argument);
+    if ((*result).is_negative)
     {
         big = -1 - big;  // This is just how CBOR does it
+    }
+
+    std::cout << big << "\n";
+
+    return 0;
+}
+
+int access_bigdecimal()
+{
+    const std::vector<uint8_t> data = {
+0xC4, // Tag 4: decimal fraction
+0x82, // Array of 2 elements
+0x24, // Exponent: -5
+0xC3, // Tag 3: negative bignum
+0x4B, // Byte string of 11 bytes
+0x01, 0x05, 0x6E, 0x0F,
+0x36, 0xA6, 0x44, 0x3D,
+0xE2, 0xDF, 0x78
+    };
+
+    auto item = cbor::ondemand::read_item(data);
+    if (!item)
+    {
+        std::cout << item.error().message() << "\n";
+        return 1;
+    }
+    auto result = (*item).get_bigdecimal();
+    if (!result)
+    {
+        std::cout << result.error().message() << "\n";
+        return 1;
+    }
+
+    int64_t exponent = (*result).first;
+    cbor::ondemand::cbor_item mantissa = (*result).second;
+
+
+    // Convert into your preferred big decimal type
+
+    jsoncons::bigdec big;
+    if (auto u = mantissa.get_integer(); u)
+    {
+        cbor::ondemand::cbor_integer val = *u;
+        jsoncons::bigint x(val.argument);
+        if (val.is_negative)
+        {
+            x = -1 - x;
+        }
+        big = jsoncons::bigdec{jsoncons::bigint(val.argument), -exponent};
+    }
+    else if (auto n = mantissa.get_bignum())
+    {
+        big = jsoncons::bigdec{jsoncons::bigint((*n).is_negative, (*n).argument), -exponent};
     }
 
     std::cout << big << "\n";
@@ -278,5 +329,7 @@ int main()
     mapped_item_by_unsigned_integer_key();
     std::cout << "\n";
     access_bignum();
+    std::cout << "\n";
+    access_bigdecimal();
 }
 
