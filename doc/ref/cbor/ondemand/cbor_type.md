@@ -5,8 +5,7 @@
 
 enum class cbor_type : uint8_t
 {
-    unsigned_integer = 0,
-    negative_integer = 0x20,
+    integer          = 0,
     byte_string      = 0x40,
     text_string      = 0x60,
     array            = 0x80,
@@ -22,8 +21,58 @@ enum class cbor_type : uint8_t
     bigfloat         = 0xfe,
     simple           = 0xe0,
 };                   
-```
+``
 
-The `cbor_type` enum mostly matches the CBOR major type values, 
-except that major types 2 and 7 are subdivided into several logical types.
+The enum `cbor_type` groups and splits CBOR major types using additional information and the innermost tag 
+to present a logical type mapping. You can still access a [cbor_item](cbor_item.md)'s raw CBOR type 
+information using the `major_type()`, `additional_info()`, `tags()` and `reverse_tags()` functions.  
+
+### Mapping rules
+
+<table border="0">
+<thead>
+<tr>
+  <th>CBOR Major Type</th>
+  <th>cbor_type</th>
+  <th>Mapping rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>0: Unsigned Integer<br>1: Negative Integer</td>
+  <td>integer</td>
+  <td>Both Major Types 0 and 1 map to **integer**</td>
+</tr>
+<tr>
+  <td>2: Byte String</td>
+  <td>byte_string<br>bignum</td>
+  <td>Major Type 2 is split into distinct cbor_type constants based on the innermost tag</td>
+</tr>
+<tr>
+  <td>3: Text String</td>
+  <td>text_string</td>
+  <td>Direct match</td>
+</tr>
+<tr>
+  <td>4: Array</td>
+  <td>array<br>bigdecimal<br>bigfloat</td>
+  <td>Major Type 4 is split into distinct cbor_type constants based on the innermost tag</td>
+</tr>
+<tr>
+  <td>5: Map</td>
+  <td>map</td>
+  <td>Direct match</td>
+</tr>
+<tr>
+  <td>6: Tag</td>
+  <td>n/a</td>
+  <td>Excluded</td>
+</tr>
+<tr>
+  <td>7: Simple</td>
+  <td>simple<br>boolean<br>null<br>undefined<br>float16<br>float32<br>float64</td>
+  <td>Major Type 7 is split into distinct cbor_type constants based on the 5-bit Additional Information field.</td>
+</tr>
+</tbody>
+</table>
 

@@ -96,18 +96,12 @@ std::error_code make_error_code(access_errc e) noexcept
 class access_error
 {
     access_errc code_{};
-    std::size_t position_{};
     
 public:
     access_error() noexcept = default;
 
     access_error(access_errc ec) noexcept
         : code_{ec}
-    {
-    }
-    
-    access_error(access_errc ec, std::size_t position) noexcept
-        : code_{ec}, position_{position}
     {
     }
 
@@ -123,17 +117,10 @@ public:
     {
         return code_;
     }
-    std::size_t position() const noexcept
-    {
-        return position_;
-    }
 
     std::string message() const
     {
-        std::string str(make_error_code(code_).message());
-        str.append(" at position ");
-        append_to_string(position_, str);
-        return str;
+        return make_error_code(code_).message();
     }
 };
 
@@ -146,8 +133,7 @@ constexpr int default_max_nesting_depth = 1024;
 // major type 7: simple values and floats, told apart by the argument.
 enum class cbor_type : uint8_t
 {
-    unsigned_integer = 0,
-    negative_integer = 0x20,
+    integer          = 0,
     byte_string      = 0x40,
     text_string      = 0x60,
     array            = 0x80,
@@ -224,7 +210,7 @@ cbor_errc read_unsigned_integer(uint8_t info, const uint8_t*& pos, const uint8_t
             {
                 if (static_cast<std::size_t>(end - p) < 1)
                 {
-                    return  cbor_errc::unexpected_eof;
+                    return  cbor_errc::length_too_large;
                 }
                 value = *p;
                 pos = ++p;
@@ -235,7 +221,7 @@ cbor_errc read_unsigned_integer(uint8_t info, const uint8_t*& pos, const uint8_t
                 const std::size_t length = 2;
                 if (static_cast<std::size_t>(end - p) < length)
                 {
-                    return  cbor_errc::unexpected_eof;
+                    return  cbor_errc::length_too_large;
                 }
                 value = binary::big_to_native<uint16_t>(p, sizeof(uint16_t));
                 p += length;
@@ -247,7 +233,7 @@ cbor_errc read_unsigned_integer(uint8_t info, const uint8_t*& pos, const uint8_t
                 const std::size_t length = 4;
                 if (static_cast<std::size_t>(end - p) < length)
                 {
-                    return  cbor_errc::unexpected_eof;
+                    return  cbor_errc::length_too_large;
                 }
                 value = binary::big_to_native<uint32_t>(p, sizeof(uint32_t));
                 p += length;
@@ -259,7 +245,7 @@ cbor_errc read_unsigned_integer(uint8_t info, const uint8_t*& pos, const uint8_t
                 const std::size_t length = 8;
                 if (static_cast<std::size_t>(end - p) < length)
                 {
-                    return  cbor_errc::unexpected_eof;
+                    return  cbor_errc::length_too_large;
                 }
                 value = binary::big_to_native<uint64_t>(p, sizeof(uint64_t));
                 p += length;
@@ -326,7 +312,7 @@ private:
 
     void advance() noexcept
     {
-        if (pos_ == nullptr || pos_ >= stop_ || get_major_type(*pos_) != cbor_major_type::semantic_tag)
+        if (pos_ == nullptr || pos_ >= stop_ || get_major_type(*pos_) != cbor_major_type::tag)
         {
             pos_ = nullptr;
             return;
@@ -368,7 +354,7 @@ class reverse_tag_iterator
     {
         const uint8_t* last = nullptr;
 
-        for (auto p = begin; get_major_type(*p) == cbor_major_type::semantic_tag; )
+        for (auto p = begin; get_major_type(*p) == cbor_major_type::tag; )
         {
             last = p;
             std::size_t size = tag_size(*p);
@@ -698,7 +684,7 @@ namespace ondemand_detail {
         }
 
         uint64_t tag{};
-        while (get_major_type(*p) == cbor_major_type::semantic_tag)
+        while (get_major_type(*p) == cbor_major_type::tag)
         {
             uint8_t info = get_additional_info(*p++);
             cbor_errc ec = read_unsigned_integer(info, p, end, tag);
@@ -716,7 +702,14 @@ namespace ondemand_detail {
 
         if (head.major_type != cbor_major_type::simple)
         {
-            head.type = static_cast<cbor_type>(static_cast<uint8_t>(head.major_type) << 5); 
+            if (head.major_type == cbor_major_type::negative_integer)
+            {
+                head.type = cbor_type::integer; 
+            }
+            else
+            {
+                head.type = static_cast<cbor_type>(static_cast<uint8_t>(head.major_type) << 5); 
+            }
             if (tag == 2 || tag == 3)
             {
                 head.type = cbor_type::bignum; 
@@ -789,7 +782,7 @@ namespace ondemand_detail {
             }
             if (static_cast<uint64_t>(end - p) < chunk.value)
             {
-                return cbor_errc::unexpected_eof;
+                return cbor_errc::length_too_large;
             }
             p += static_cast<std::size_t>(chunk.value);
         }
@@ -813,7 +806,7 @@ namespace ondemand_detail {
                 }
                 if (static_cast<uint64_t>(end - p) < head.value)
                 {
-                    return cbor_errc::unexpected_eof;
+                    return cbor_errc::length_too_large;
                 }
                 p += static_cast<std::size_t>(head.value);
                 return cbor_errc{};
@@ -1044,7 +1037,9 @@ public:
     // Helper types
     struct cbor_integer;
     struct cbor_bignum;
+    struct cbor_bigdecimal;
     struct cbor_bigdecimal_int64_exp;
+    struct cbor_bigfloat;
     struct cbor_bigfloat_int64_exp;
 
     // The item's complete encoding, including leading tags.
@@ -1165,6 +1160,10 @@ public:
 
     access_result<cbor_bigdecimal_int64_exp> get_bigdecimal_int64_exp() const noexcept;
 
+    access_result<cbor_bigdecimal> get_bigdecimal() const noexcept;
+
+    access_result<cbor_bigfloat> get_bigfloat() const noexcept;
+
     access_result<cbor_bigfloat_int64_exp> get_bigfloat_int64_exp() const noexcept;
 
     access_result<cbor_bignum> get_bignum() const noexcept;
@@ -1196,9 +1195,21 @@ struct cbor_item::cbor_bignum
     jsoncons::span<const uint8_t> argument;
 };
 
+struct cbor_item::cbor_bigdecimal
+{
+    cbor_integer exponent{};
+    cbor_item mantissa;
+};
+
 struct cbor_item::cbor_bigdecimal_int64_exp
 {
     std::int64_t exponent{};
+    cbor_item mantissa;
+};
+
+struct cbor_item::cbor_bigfloat
+{
+    cbor_integer exponent{};
     cbor_item mantissa;
 };
 
@@ -1550,7 +1561,7 @@ access_result<void> cbor_item::get_string(CharBuffer& buf) const
                 auto r = chunk.get_string();
                 if (!r)
                 {
-                    return result_type(jsoncons::unexpect, r.error().code(), r.error().position());
+                    return result_type(jsoncons::unexpect, r.error().code());
                 }
                 auto sv = *r;
                 if (!sv.empty())
@@ -1566,7 +1577,7 @@ access_result<void> cbor_item::get_string(CharBuffer& buf) const
         auto r = get_string();
         if (!r)
         {
-            return result_type(jsoncons::unexpect, r.error().code(), r.error().position());
+            return result_type(jsoncons::unexpect, r.error().code());
         }
         auto sv = *r;
         buf.resize(sv.size());
@@ -1596,7 +1607,7 @@ access_result<void> cbor_item::get_byte_string(ByteBuffer& buf) const
             auto r = chunk.get_byte_string();
             if (!r)
             {
-                return result_type(jsoncons::unexpect, r.error().code(), r.error().position());
+                return result_type(jsoncons::unexpect, r.error().code());
             }
             length += (*r).size();
         }
@@ -1609,7 +1620,7 @@ access_result<void> cbor_item::get_byte_string(ByteBuffer& buf) const
                 auto r = chunk.get_byte_string();
                 if (!r)
                 {
-                    return result_type(jsoncons::unexpect, r.error().code(), r.error().position());
+                    return result_type(jsoncons::unexpect, r.error().code());
                 }
                 auto bsv = *r;
                 std::memcpy((buf.data() + pos), reinterpret_cast<const byte_type*>(bsv.data()), bsv.size());
@@ -1622,7 +1633,7 @@ access_result<void> cbor_item::get_byte_string(ByteBuffer& buf) const
         auto r = get_byte_string();
         if (!r)
         {
-            return result_type(jsoncons::unexpect, r.error().code(), r.error().position());
+            return result_type(jsoncons::unexpect, r.error().code());
         }
         auto bsv = *r;
         buf.resize(bsv.size());
@@ -1713,6 +1724,66 @@ access_result<cbor_item> cbor_item::at(UnsignedInteger key) const noexcept
     }
 }
 
+access_result<cbor_item::cbor_bigdecimal> cbor_item::get_bigdecimal() const noexcept
+{
+    using value_type = cbor_item::cbor_bigdecimal;
+    using result_type = access_result<value_type>;
+    if (!(head_.major_type == cbor::cbor_major_type::array && head_.value == 2))
+    {
+        return result_type(jsoncons::unexpect, access_errc::invalid_type);
+    }
+
+    if (reverse_tags().empty())
+    {
+        return result_type(jsoncons::unexpect, access_errc::invalid_type);
+    }
+    uint64_t tag = *(reverse_tags().begin());
+    if (tag != 4)
+    {
+        return result_type(jsoncons::unexpect, access_errc::invalid_type);
+    }
+
+    cbor_integer exponent{};
+    cbor_item mantissa{};
+
+    std::size_t index = 0;
+    for (auto child : children())
+    {
+        if (index == 0)
+        {
+            auto r = child.get_integer();
+            if (!r)
+            {
+                return result_type(jsoncons::unexpect, r.error());
+            }
+            exponent = *r;
+        }
+        if (index == 1)
+        {
+            if (child.major_type() == cbor_major_type::byte_string)
+            {
+                if (child.reverse_tags().empty())
+                {
+                    return result_type(jsoncons::unexpect, access_errc::invalid_type);
+                }
+                uint64_t child_tag = *(child.reverse_tags().begin());
+                if (!(child_tag == 2 || child_tag == 3))
+                {
+                    return result_type(jsoncons::unexpect, access_errc::invalid_type);
+                }
+            }
+            else if (!(child.major_type() == cbor_major_type::unsigned_integer || child.major_type() == cbor_major_type::negative_integer))
+            {
+                return result_type(jsoncons::unexpect, access_errc::invalid_type);
+            }
+            mantissa = child;
+        }
+        ++index;
+    }
+
+    return result_type{value_type{exponent, mantissa}};
+}
+
 access_result<cbor_item::cbor_bigdecimal_int64_exp> cbor_item::get_bigdecimal_int64_exp() const noexcept
 {
     using value_type = cbor_item::cbor_bigdecimal_int64_exp;
@@ -1746,6 +1817,65 @@ access_result<cbor_item::cbor_bigdecimal_int64_exp> cbor_item::get_bigdecimal_in
                 return result_type(jsoncons::unexpect, r.error());
             }
             exponent = *r;
+        }
+        if (index == 1)
+        {
+            if (child.major_type() == cbor_major_type::byte_string)
+            {
+                if (child.reverse_tags().empty())
+                {
+                    return result_type(jsoncons::unexpect, access_errc::invalid_type);
+                }
+                uint64_t child_tag = *(child.reverse_tags().begin());
+                if (!(child_tag == 2 || child_tag == 3))
+                {
+                    return result_type(jsoncons::unexpect, access_errc::invalid_type);
+                }
+            }
+            else if (!(child.major_type() == cbor_major_type::unsigned_integer || child.major_type() == cbor_major_type::negative_integer))
+            {
+                return result_type(jsoncons::unexpect, access_errc::invalid_type);
+            }
+            mantissa = child;
+        }
+        ++index;
+    }
+
+    return result_type{value_type{exponent, mantissa}};
+}
+
+access_result<cbor_item::cbor_bigfloat> cbor_item::get_bigfloat() const noexcept
+{
+    using value_type = cbor_item::cbor_bigfloat;
+    using result_type = access_result<value_type>;
+    if (!(head_.major_type == cbor::cbor_major_type::array && head_.value == 2))
+    {
+        return result_type(jsoncons::unexpect, access_errc::invalid_type);
+    }
+    if (reverse_tags().empty())
+    {
+        return result_type(jsoncons::unexpect, access_errc::invalid_type);
+    }
+    uint64_t tag = *(reverse_tags().begin());
+    if (tag != 5)
+    {
+        return result_type(jsoncons::unexpect, access_errc::invalid_type);
+    }
+
+    cbor_integer exponent{};
+    cbor_item mantissa{};
+
+    std::size_t index = 0;
+    for (auto child : children())
+    {
+        if (index == 0)
+        {
+            auto integer_result = child.get_integer();
+            if (!integer_result)
+            {
+                return result_type(jsoncons::unexpect, integer_result.error());
+            }
+            exponent = *integer_result;
         }
         if (index == 1)
         {

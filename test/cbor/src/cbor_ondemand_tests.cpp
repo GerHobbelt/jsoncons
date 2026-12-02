@@ -205,27 +205,27 @@ TEST_CASE("cbor ondemand rejects the RFC 8949 compliance vectors")
     // The vectors of cbor_compliance_tests.cpp, through read_item.
     using cbor::cbor_errc;
 
-    CHECK(parse_errc({0x18}) == cbor_errc::unexpected_eof);
-    CHECK(parse_errc({0x19}) == cbor_errc::unexpected_eof);
-    CHECK(parse_errc({0x19,0x00}) == cbor_errc::unexpected_eof);
-    CHECK(parse_errc({0x1a}) == cbor_errc::unexpected_eof);
-    CHECK(parse_errc({0x1a,0x00}) == cbor_errc::unexpected_eof);
-    CHECK(parse_errc({0x1a,0x00,0x00}) == cbor_errc::unexpected_eof);
-    CHECK(parse_errc({0x1a,0x00,0x00,0x00}) == cbor_errc::unexpected_eof);
-    CHECK(parse_errc({0x1b,0x00,0x00,0x00}) == cbor_errc::unexpected_eof);
+    CHECK(parse_errc({0x18}) == cbor_errc::length_too_large);
+    CHECK(parse_errc({0x19}) == cbor_errc::length_too_large);
+    CHECK(parse_errc({0x19,0x00}) == cbor_errc::length_too_large);
+    CHECK(parse_errc({0x1a}) == cbor_errc::length_too_large);
+    CHECK(parse_errc({0x1a,0x00}) == cbor_errc::length_too_large);
+    CHECK(parse_errc({0x1a,0x00,0x00}) == cbor_errc::length_too_large);
+    CHECK(parse_errc({0x1a,0x00,0x00,0x00}) == cbor_errc::length_too_large);
+    CHECK(parse_errc({0x1b,0x00,0x00,0x00}) == cbor_errc::length_too_large);
     CHECK(parse_errc({0x1c}) == cbor_errc::reserved_additional_info);
     CHECK(parse_errc({0x1d}) == cbor_errc::reserved_additional_info);
     CHECK(parse_errc({0x1e}) == cbor_errc::reserved_additional_info);
     CHECK(parse_errc({0xfc}) == cbor_errc::reserved_additional_info);
     CHECK(parse_errc({0xfd}) == cbor_errc::reserved_additional_info);
     CHECK(parse_errc({0xfe}) == cbor_errc::reserved_additional_info);
-    CHECK(parse_errc({0x44,01,02,03}) == cbor_errc::unexpected_eof);
+    CHECK(parse_errc({0x44,01,02,03}) == cbor_errc::length_too_large);
     CHECK(parse_errc({0x5f}) == cbor_errc::unexpected_eof);
     CHECK(parse_errc({0x5f,0x01,0xff}) == cbor_errc::illegal_chunked_string);
-    CHECK(parse_errc({0x64,0x49,0x45,0x54}) == cbor_errc::unexpected_eof);
-    CHECK(parse_errc({0x74,0x32,0x30,0x31,0x33}) == cbor_errc::unexpected_eof);
+    CHECK(parse_errc({0x64,0x49,0x45,0x54}) == cbor_errc::length_too_large);
+    CHECK(parse_errc({0x74,0x32,0x30,0x31,0x33}) == cbor_errc::length_too_large);
     CHECK(parse_errc({0x7f,0x01,0xff}) == cbor_errc::illegal_chunked_string);
-    CHECK(parse_errc({0x7f,0x65,0x73,0x74,0x72,0x65,0x61,0x64,0x6d,0x69,0x6e}) == cbor_errc::unexpected_eof);
+    CHECK(parse_errc({0x7f,0x65,0x73,0x74,0x72,0x65,0x61,0x64,0x6d,0x69,0x6e}) == cbor_errc::length_too_large);
     CHECK(parse_errc({0x62,0xc0,0xae}) == cbor_errc::success);   // validate_text's concern
     CHECK(parse_errc({0x81}) == cbor_errc::unexpected_eof);
     CHECK(parse_errc({0x82,0x01}) == cbor_errc::unexpected_eof);
@@ -250,7 +250,7 @@ TEST_CASE("cbor ondemand rejects the RFC 8949 compliance vectors")
     CHECK(parse_errc({0xa1,0xff}) == cbor_errc::unknown_type);
     CHECK(parse_errc({0xa1,0x00,0xff}) == cbor_errc::unknown_type);
     CHECK(parse_errc({0xff}) == cbor_errc::unknown_type);
-    CHECK(parse_errc({0x18}) == cbor_errc::unexpected_eof);
+    CHECK(parse_errc({0x18}) == cbor_errc::length_too_large);
     CHECK(parse_errc({0xff}) == cbor_errc::unknown_type);
 }
 
@@ -258,8 +258,10 @@ TEST_CASE("cbor ondemand item exposes wire structure")
 {
     SECTION("kinds follow the untagged major type")
     {
-        CHECK(parse({0x00}).type() == cbor::ondemand::cbor_type::unsigned_integer);
-        CHECK(parse({0x20}).type() == cbor::ondemand::cbor_type::negative_integer);
+        CHECK(parse({0x00}).major_type() == cbor::cbor_major_type::unsigned_integer);
+        CHECK(parse({0x20}).major_type() == cbor::cbor_major_type::negative_integer);
+        CHECK(parse({0x00}).type() == cbor::ondemand::cbor_type::integer);
+        CHECK(parse({0x20}).type() == cbor::ondemand::cbor_type::integer);
         CHECK(parse({0x41,0x01}).type() == cbor::ondemand::cbor_type::byte_string);
         CHECK(parse({0x61,'a'}).type() == cbor::ondemand::cbor_type::text_string);
         CHECK(parse({0x80}).type() == cbor::ondemand::cbor_type::array);
@@ -624,7 +626,8 @@ TEST_CASE("cbor ondemand item children")
             children.push_back(child);
         }
         REQUIRE(children.size() == 3);
-        CHECK(children[0].type() == cbor::ondemand::cbor_type::unsigned_integer);
+        CHECK(children[0].major_type() == cbor::cbor_major_type::unsigned_integer);
+        CHECK(children[0].type() == cbor::ondemand::cbor_type::integer);
         CHECK(children[0].argument() == 1);
         CHECK(children[1].type() == cbor::ondemand::cbor_type::array);
         CHECK(children[1].encoded_bytes().data() == data.data() + 2);
