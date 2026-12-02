@@ -457,20 +457,6 @@ private:
     reverse_tag_view(const uint8_t* first, const uint8_t* stop) noexcept : first_(first), stop_(stop) {}
 };
 
-// Helper types
-
-struct cbor_integer
-{
-    bool is_negative{false};
-    std::uint64_t argument{0};
-};
-
-struct cbor_bignum
-{
-    bool is_negative{false};
-    jsoncons::span<const uint8_t> argument;
-};
-
 namespace ondemand_detail {
 
     struct item_head
@@ -567,21 +553,6 @@ namespace ondemand_detail {
             {
                 return result_type(jsoncons::unexpect, access_errc::result_out_of_range);
             }
-        }
-        return result_type(jsoncons::unexpect, access_errc::invalid_type);
-    }
-
-    inline 
-    access_result<cbor_integer> get_integer(const item_head& head) noexcept
-    {
-        using result_type = access_result<cbor_integer>;
-        if (head.major_type == cbor::cbor_major_type::unsigned_integer)
-        {
-            return result_type{cbor_integer{false, head.value}};
-        }
-        if (head.major_type == cbor::cbor_major_type::negative_integer)
-        {
-            return result_type{cbor_integer{true, head.value}};
         }
         return result_type(jsoncons::unexpect, access_errc::invalid_type);
     }
@@ -1069,6 +1040,13 @@ class cbor_item
     ondemand_detail::item_head head_;
     const uint8_t* content_;   // first byte after the untagged head
 public:
+
+    // Helper types
+    struct cbor_integer;
+    struct cbor_bignum;
+    struct cbor_bigdecimal_int64_exp;
+    struct cbor_bigfloat_int64_exp;
+
     // The item's complete encoding, including leading tags.
     span<const uint8_t> encoded_bytes() const noexcept
     {
@@ -1127,10 +1105,7 @@ public:
         return ondemand_detail::get_int64(head_);
     }
 
-    access_result<cbor_integer> get_integer() const noexcept
-    {
-        return ondemand_detail::get_integer(head_);
-    }
+    access_result<cbor_item::cbor_integer> get_integer() const noexcept;
 
     access_result<bool> get_bool() const noexcept
     {
@@ -1188,9 +1163,9 @@ public:
         int>::type = 0>
     access_result<cbor_item> at(UnsignedInteger key) const noexcept;
 
-    access_result<std::pair<std::int64_t,cbor_item>> get_bigdecimal() const noexcept;
+    access_result<cbor_bigdecimal_int64_exp> get_bigdecimal_int64_exp() const noexcept;
 
-    access_result<std::pair<std::int64_t,cbor_item>> get_bigfloat() const noexcept;
+    access_result<cbor_bigfloat_int64_exp> get_bigfloat_int64_exp() const noexcept;
 
     access_result<cbor_bignum> get_bignum() const noexcept;
 
@@ -1207,6 +1182,30 @@ private:
     // A string's content: its payload, or its chunks' payloads in order.
     std::size_t content_size() const noexcept;
     void copy_content(uint8_t* out) const noexcept;
+};
+
+struct cbor_item::cbor_integer
+{
+    bool is_negative{false};
+    std::uint64_t argument{0};
+};
+
+struct cbor_item::cbor_bignum
+{
+    bool is_negative{false};
+    jsoncons::span<const uint8_t> argument;
+};
+
+struct cbor_item::cbor_bigdecimal_int64_exp
+{
+    std::int64_t exponent{};
+    cbor_item mantissa;
+};
+
+struct cbor_item::cbor_bigfloat_int64_exp
+{
+    std::int64_t exponent{};
+    cbor_item mantissa;
 };
 
 namespace ondemand_detail {
@@ -1714,9 +1713,9 @@ access_result<cbor_item> cbor_item::at(UnsignedInteger key) const noexcept
     }
 }
 
-access_result<std::pair<int64_t,cbor_item>> cbor_item::get_bigdecimal() const noexcept
+access_result<cbor_item::cbor_bigdecimal_int64_exp> cbor_item::get_bigdecimal_int64_exp() const noexcept
 {
-    using value_type = std::pair<int64_t, cbor_item>;
+    using value_type = cbor_item::cbor_bigdecimal_int64_exp;
     using result_type = access_result<value_type>;
     if (!(head_.major_type == cbor::cbor_major_type::array && head_.value == 2))
     {
@@ -1771,12 +1770,12 @@ access_result<std::pair<int64_t,cbor_item>> cbor_item::get_bigdecimal() const no
         ++index;
     }
 
-    return result_type{std::pair<int64_t,cbor_item>{exponent, mantissa}};
+    return result_type{value_type{exponent, mantissa}};
 }
 
-access_result<std::pair<int64_t,cbor_item>> cbor_item::get_bigfloat() const noexcept
+access_result<cbor_item::cbor_bigfloat_int64_exp> cbor_item::get_bigfloat_int64_exp() const noexcept
 {
-    using value_type = std::pair<int64_t, cbor_item>;
+    using value_type = cbor_item::cbor_bigfloat_int64_exp;
     using result_type = access_result<value_type>;
     if (!(head_.major_type == cbor::cbor_major_type::array && head_.value == 2))
     {
@@ -1830,12 +1829,28 @@ access_result<std::pair<int64_t,cbor_item>> cbor_item::get_bigfloat() const noex
         ++index;
     }
 
-    return result_type{std::pair<int64_t,cbor_item>{exponent, mantissa}};
+    return result_type{value_type{exponent, mantissa}};
 }
 
-access_result<cbor_bignum> cbor_item::get_bignum() const noexcept
+inline
+access_result<cbor_item::cbor_integer> cbor_item::get_integer() const noexcept
 {
-    using value_type = cbor_bignum;
+    using value_type = cbor_item::cbor_integer;
+    using result_type = access_result<value_type>;
+    if (head_.major_type == cbor::cbor_major_type::unsigned_integer)
+    {
+        return result_type{value_type{false, head_.value}};
+    }
+    if (head_.major_type == cbor::cbor_major_type::negative_integer)
+    {
+        return result_type{value_type{true, head_.value}};
+    }
+    return result_type(jsoncons::unexpect, access_errc::invalid_type);
+}
+
+access_result<cbor_item::cbor_bignum> cbor_item::get_bignum() const noexcept
+{
+    using value_type = cbor_item::cbor_bignum;
     using result_type = access_result<value_type>;
 
     if (reverse_tags().empty())
