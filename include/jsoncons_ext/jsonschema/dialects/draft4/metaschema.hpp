@@ -4,8 +4,8 @@
 
 // See https://github.com/danielaparker/jsoncons for latest version
 
-#ifndef JSONCONS_EXT_JSONSCHEMA_DIALECTS_SCHEMA_DRAFT4_HPP
-#define JSONCONS_EXT_JSONSCHEMA_DIALECTS_SCHEMA_DRAFT4_HPP
+#ifndef JSONCONS_EXT_JSONSCHEMA_DIALECTS_DRAFT4_METASCHEMA_HPP
+#define JSONCONS_EXT_JSONSCHEMA_DIALECTS_DRAFT4_METASCHEMA_HPP
 
 
 namespace jsoncons {
@@ -13,7 +13,7 @@ namespace jsonschema {
 namespace draft4 {
     
     template <typename Json>
-    struct schema_draft4
+    struct metaschema
     {
         static Json get_schema() 
         {
@@ -177,4 +177,4 @@ namespace draft4 {
 } // namespace jsonschema
 } // namespace jsoncons
 
-#endif // JSONCONS_EXT_JSONSCHEMA_DIALECTS_SCHEMA_DRAFT4_HPP
+#endif // JSONCONS_EXT_JSONSCHEMA_DIALECTS_DRAFT4_METASCHEMA_HPP
